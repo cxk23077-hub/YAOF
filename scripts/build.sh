@@ -100,6 +100,21 @@ if ! grep -qxF "$FEED_URL" "${IB_DIR}/repositories"; then
     sed -i "1i ${FEED_URL}" "${IB_DIR}/repositories"
 fi
 
+# PassWall
+PASSWALL_RELEASE="${VERSION%.*}"
+curl -fsSL --retry 3 --retry-delay 2 "https://master.dl.sourceforge.net/project/openwrt-passwall-build/apk.pub" -o "${IB_DIR}/keys/openwrt-passwall-build.pem" || die "Failed to download PassWall signing key"
+for feed in passwall_luci passwall_packages; do
+    pw_url="https://master.dl.sourceforge.net/project/openwrt-passwall-build/releases/packages-${PASSWALL_RELEASE}/${ARCH}/${feed}/packages.adb"
+    grep -qxF "$pw_url" "${IB_DIR}/repositories" || echo "$pw_url" >> "${IB_DIR}/repositories"
+done
+
+# OpenClash
+OPENCLASH_TAG="${OPENCLASH_TAG:-v0.48.002}"
+OPENCLASH_VER="${OPENCLASH_TAG#v}"
+mkdir -p "${IB_DIR}/packages"
+rm -f "${IB_DIR}/packages"/luci-app-openclash-*.apk
+curl -fsSL --retry 3 --retry-delay 2 "https://github.com/vernesong/OpenClash/releases/download/${OPENCLASH_TAG}/luci-app-openclash-${OPENCLASH_VER}.apk" -o "${IB_DIR}/packages/luci-app-openclash-${OPENCLASH_VER}.apk" || die "Failed to download OpenClash APK"
+
 OVERLAY_DIR="${WORK_DIR}/overlay"
 rm -rf "$OVERLAY_DIR"
 mkdir -p "$OVERLAY_DIR"
@@ -115,10 +130,14 @@ curl -fsSL --retry 3 --retry-delay 2 "$FUCK_URL" -o "${OVERLAY_DIR}/usr/bin/fuck
 chmod +x "${OVERLAY_DIR}/usr/bin/fuck"
 
 mkdir -p "${OVERLAY_DIR}/etc/apk/keys"
-cp -af "${IB_DIR}/keys/custom-feed.rsa.pub" "${OVERLAY_DIR}/etc/apk/keys/"
+cp -af "${IB_DIR}/keys/custom-feed.rsa.pub" "${IB_DIR}/keys/openwrt-passwall-build.pem" "${OVERLAY_DIR}/etc/apk/keys/"
 
 mkdir -p "${OVERLAY_DIR}/etc/apk/repositories.d"
-echo "https://qiusimons.github.io/OpenWrt-Add/${ARCH}/packages.adb" > "${OVERLAY_DIR}/etc/apk/repositories.d/customfeeds.list"
+{
+    echo "https://qiusimons.github.io/OpenWrt-Add/${ARCH}/packages.adb"
+    echo "https://master.dl.sourceforge.net/project/openwrt-passwall-build/releases/packages-${PASSWALL_RELEASE}/${ARCH}/passwall_luci/packages.adb"
+    echo "https://master.dl.sourceforge.net/project/openwrt-passwall-build/releases/packages-${PASSWALL_RELEASE}/${ARCH}/passwall_packages/packages.adb"
+} > "${OVERLAY_DIR}/etc/apk/repositories.d/customfeeds.list"
 
 if [ "$TARGET" = "rockchip" ]; then
     mkdir -p "${OVERLAY_DIR}/etc/apk"
@@ -131,7 +150,7 @@ load_packages() {
     grep -v '^[[:space:]]*#' "$file" | grep -v '^[[:space:]]*$' | tr '\n' ' '
 }
 
-PACKAGES="$(load_packages "${ROOT_DIR}/profiles/packages.common") $(load_packages "${ROOT_DIR}/profiles/${PACKAGES_PROFILE}")"
+PACKAGES="$(load_packages "${ROOT_DIR}/profiles/packages.common") $(load_packages "${ROOT_DIR}/profiles/${PACKAGES_PROFILE}") -dnsmasq dnsmasq-full luci-app-openclash luci-app-passwall luci-i18n-passwall-zh-cn"
 BUILD_LOG="${WORK_DIR}/build.log"
 SKIPPED_PACKAGES=""
 MAX_SKIP_ROUNDS=5
