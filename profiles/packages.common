@@ -63,7 +63,7 @@ tcping
 lyaml
 
 # ============================================================
-# PassWall HAProxy Load Balancing
+# PassWall HAProxy
 # ============================================================
 haproxy
 
